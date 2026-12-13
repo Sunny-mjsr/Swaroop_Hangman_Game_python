@@ -6,10 +6,9 @@ def clear_screen():
 
 
 #HANGMAN GAME
-
+from wordslist import words
+import colorama
 import random
-
-words = ("apple", "orange", "banana", "cococnut","pineapple")
 
 
 #dictionary of key:()
@@ -58,9 +57,44 @@ def main():
    while is_running:
       display_man(wrong_guesses)
       display_hint(hint)
-      print(answer)
-
       guess = input("Enter a letter: ").lower()
+
+      if len(guess) != 1 or not guess.isalpha():
+         print("Invalid Input")
+         input("Press Enter to continue...")
+         clear_screen()
+         continue
+
+      if guess in guessed_letters:
+         print(f"{guess} is already guessed")
+         input("Press Enter to continue...")
+         clear_screen()
+         continue
+
+      guessed_letters.add(guess)
+
+      if guess in answer:
+         for i in range(len(answer)):
+            if answer[i] == guess:
+               clear_screen()
+               hint[i] = guess
+
+      else:
+         wrong_guesses += 1
+         clear_screen()
+
+      if "_" not in hint:
+         display_man(wrong_guesses)
+         display_answer(answer)
+         print("YOU WON !")
+         is_running = False
+
+      elif wrong_guesses >= len(hangman_art) - 1:
+
+         display_answer(answer)
+         print("YOU Lose !")
+         is_running = False
+
 
 if __name__ == "__main__":
    main()
