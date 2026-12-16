@@ -1,7 +1,5 @@
 import os
-#future note for me check that the while loop ends and write about telling the usrs to enable terminal output in readme
-
-
+#Future note for me add the ability to ask first or reveal any letter and increas no of words
 
 #HANGMAN GAME
 from wordslist import words
@@ -20,6 +18,15 @@ else:
 
 init(autoreset=True)
 
+current_mode = "Normal"
+
+
+MODES = {
+   "Normal": {"lives": 6, "extra_clues": 3, "color": Fore.GREEN},
+   "Medium": {"lives": 5, "extra_clues": 2, "color": Fore.YELLOW},
+   "Hard": {"lives": 4, "extra_clues": 1, "color": Fore.LIGHTRED_EX},
+   "Hardcore": {"lives": 3, "extra_clues": 0, "color": Fore.RED},
+}
 
 def clear_screen():
     os.system('cls' if os.name == 'nt' else 'clear')
@@ -28,9 +35,6 @@ def clear_screen():
 def get_key():
    if os.name == 'nt':
       ch = msvcrt.getch()
-      while msvcrt.kbhit():
-         if ch in (b'\x00', b'\xe0'):
-            break
 
       if ch in (b'\x00',b'\xe0'):
          ch2 = msvcrt.getch()
@@ -72,17 +76,63 @@ hangman_art = {
 
       
 
-def display_man(wrong_guesses):
-   print("=================")
-   for line in hangman_art[wrong_guesses]:
-        print(line)
-   print("=================")
+def display_man(wrong_guesses, max_lives):
+   if max_lives == 6:
+      art_stage = wrong_guesses
+   else:
+      art_stage = round((wrong_guesses / max_lives) * 6)
+
+   art_stage = min(6, max(0, art_stage))
+
+   print(Fore.CYAN + "=================")
+   for line in hangman_art[art_stage]:
+        print(Fore.WHITE + "      " + line)
+   print(Fore.CYAN + "=================")
+
+def display_hearts(lives_left, max_lives):
+   hearts = (Fore.RED + "♥ " * lives_left) + (Fore.LIGHTBLACK_EX + "♡ " * (max_lives - lives_left))
+   print(f"Lives: {hearts}")
 
 def display_hint(hint):
-   print(" ".join(hint))
+   print("\nWord: " + Fore.LIGHTYELLOW_EX + " ".join(hint))
 
 def display_answer(answer):
-   print(" ".join(answer))
+   print("\nWord: " + Fore.GREEN + " ".join(answer))
+
+def select_mode():
+   global current_mode
+   mode_names = list(MODES.keys())
+   selected = mode_names.index(current_mode)
+
+   print('\033[?25l', end="")
+   try:
+      while True:
+         clear_screen()
+         print(Fore.CYAN + "╔══════════════════════════════════════════╗")
+         print(Fore.CYAN + "║" + Fore.WHITE + "           SELECT DIFFICULTY MODE         ".center(42) + Fore.CYAN + "║")
+         print(Fore.CYAN + "╠══════════════════════════════════════════╣")
+
+         for idx, name in enumerate(mode_names):
+            info = MODES[name]
+            prefix = " ▶ " if idx == selected else "   "
+            text = f"{prefix}{name:<10} | {info["lives"]} Hearts | {info['extra_clues']} Extra Clues"
+            color = info["color"] + (Style.BRIGHT if idx == selected else "")
+            print(f"{Fore.CYAN}║ {color}{text:<40} {Fore.CYAN}║")
+
+         print(Fore.CYAN + "╠══════════════════════════════════════════╣")
+         print(Fore.CYAN + "║" + Fore.LIGHTBLACK_EX + "      Use ↑ / ↓ Arrow Keys + Enter        ".center(42) + Fore.CYAN + "║")
+         print(Fore.CYAN + "╚══════════════════════════════════════════╝")
+
+         key = get_key()
+         if key == 'UP':
+            selected = (selected - 1) % len(mode_names)
+         elif key == 'DOWN':
+            selected = (selected + 1) % len(mode_names)
+         elif key == 'ENTER':
+            current_mode = mode_names[selected]
+            break
+   finally:
+      print('\033[?25h', end='')
 
 def get_grad_color(t: float):
    stops = [(0, 210, 255), (160, 100, 255), (255, 90, 170), (255, 170, 60)]
@@ -115,27 +165,77 @@ def get_gradient_text(text:str, shift:float = 0.0, scale: float = 1.0) -> str:
 #Placeholders for now
 def play_game():
    clear_screen()
-   answer = random.choice(words).lower()
+   mode_config = MODES[current_mode]
+   max_lives = mode_config["lives"]
+   clues_remaining = mode_config["extra_clues"]
+
+   entry = random.choice(words)
+   answer = entry["word"].lower()
+   description = entry["description"]
+   available_clues = list(entry["clues"])
+   random.shuffle(available_clues)
+
+   unlocked_clues = []
+   if available_clues:
+      unlocked_clues.append(available_clues.pop(0))
+
+
    hint = ["_"] * len(answer)
    wrong_guesses = 0
    guessed_letters = set()
-   is_running = True
+   message = ""
 
-   while is_running:
-      display_man(wrong_guesses)
+   while True:
+      clear_screen()
+      lives_left = max_lives - wrong_guesses
+
+      #header info
+     
+      print(f"Mode: {mode_config['color']}{current_mode}{Style.RESET_ALL}|  Extra Clues Left: {Fore.CYAN}{clues_remaining}")
+      display_hearts(lives_left, max_lives)
+      display_man(wrong_guesses, max_lives)
+
+      #description and clues
+      print(f"Mode: {mode_config['color']}{current_mode}{Style.RESET_ALL}  |  Extra Clues Left: {Fore.CYAN}{clues_remaining}")
+      print(f"{Fore.MAGENTA}Clues:{Style.RESET_ALL}")
+      for i, clue in enumerate(unlocked_clues, 1):
+         print(f"  {i}. {clue}")
+
       display_hint(hint)
-      guess = input('\nEnter a letter: ').lower()
+
+      if guessed_letters:
+         print(f"Guessed: {Fore.LIGHTBLACK_EX}{', '.join(sorted(guessed_letters))}")
+
+      if message:
+         print(f"\n{message}")   
+         message = ""
+
+      prompt_text = "\nEnter a letter"
+      if clues_remaining > 0 and available_clues:
+         prompt_text += f" (or type {Fore.CYAN}'clue'{Style.RESET_ALL} for a hint)"
+      prompt_text += ": "
+
+
+      guess = input(prompt_text).strip().lower()
+
+      if guess == "clue":
+         if clues_remaining > 0 and available_clues:
+            unlocked_clues.append(available_clues.pop(0))
+            clues_remaining -= 1
+            message = f"{Fore.CYAN}New clue unlocked!"
+         elif not available_clues:
+            message = f"{Fore.YELLOW}No more clues exist for this word!"
+         else:
+            message = f"{Fore.RED}You have no extra clues left in {current_mode} mode!"
+         continue
 
       if len(guess) != 1 or not guess.isalpha():
          print("Invalid Input")
-         input("Press Enter to continue...")
-         clear_screen()
+         message = f"{Fore.RED}Invalid input.Please enter a single letter"
          continue
 
       if guess in guessed_letters:
-         print(f"{guess} is already guessed")
-         input("Press Enter to continue...")
-         clear_screen()
+         message = f"{Fore.YELLOW}'{guess}' was already guessed."
          continue
 
       guessed_letters.add(guess)
@@ -143,31 +243,32 @@ def play_game():
       if guess in answer:
          for i in range(len(answer)):
             if answer[i] == guess:
-               clear_screen()
                hint[i] = guess
 
       else:
          wrong_guesses += 1
-         clear_screen()
 
       if "_" not in hint:
-         display_man(wrong_guesses)
-         display_answer(answer)
-         print("YOU WON !")
-         is_running = False
-
-      elif wrong_guesses >= len(hangman_art) - 1:
          clear_screen()
-         display_man(wrong_guesses)
+         display_hearts(max_lives - wrong_guesses, max_lives)
+         display_man(wrong_guesses, max_lives)
          display_answer(answer)
-         print("YOU Lose !")
-         is_running = False
+         print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
+         input("\nPress Enter to return to menu...")
+         break
+
+      elif wrong_guesses >= max_lives:
+         clear_screen()
+         display_hearts(0, max_lives)
+         display_man(max_lives, max_lives)
+         display_answer(answer)
+         print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
+         input("\nPress Enter to return to menu...")
+         break
 
 def daily_challenge():
    pass
 
-def select_mode():
-   pass
 
 def show_achievements():
    pass
