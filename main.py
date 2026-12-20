@@ -99,6 +99,25 @@ def display_hint(hint):
 def display_answer(answer):
    print("\nWord: " + Fore.GREEN + " ".join(answer))
 
+def display_alphabet_bar(guessed_letters, answer):
+   alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+   styled_letters = []
+   dark_grey = "\033[38;2;95;95;95m"
+
+   for ch in alphabet:
+      ch_lower = ch.lower()
+      if ch_lower in guessed_letters:
+         if ch_lower in answer:
+            styled_letters.append(Fore.GREEN + Style.BRIGHT + ch + Style.RESET_ALL)
+         else:
+            styled_letters.append(dark_grey + ch + Style.RESET_ALL)
+      else:
+         styled_letters.append(Fore.WHITE + ch + Style.RESET_ALL)
+
+   print("\n" + Fore.CYAN + "┌─────────────────────────────────────────────────────┐")
+   print(f"{Fore.CYAN}| {' '.join(styled_letters)} |")  
+   print(Fore.CYAN + "└─────────────────────────────────────────────────────┘")        
+
 def select_mode():
    global current_mode
    mode_names = list(MODES.keys())
@@ -209,8 +228,7 @@ def play_game():
 
       display_hint(hint)
 
-      if guessed_letters:
-         print(f"Guessed: {Fore.LIGHTBLACK_EX}{', '.join(sorted(guessed_letters))}")
+      display_alphabet_bar(guessed_letters, answer)
 
       if message:
          print(f"\n{message}")   
@@ -224,7 +242,7 @@ def play_game():
          heart_word = "life" if reveal_cost == 1 else "lives"
          options_hint.append(f"{Fore.LIGHTGREEN_EX}'reveal'{Style.RESET_ALL} for a letter ({reveal_cost} {heart_word})")  
 
-      prompt_text = "\nEnter a letter"
+      prompt_text = "\nEnter a letter or the full word"
       if options_hint:
          prompt_text += f" (or type {' / '.join(options_hint)})"
       prompt_text += ": "
@@ -234,9 +252,13 @@ def play_game():
 
       if guess == "clue":
          if clues_remaining > 0 and available_clues:
-            unlocked_clues.append(available_clues.pop(0))
-            clues_remaining -= 1
-            message = f"{Fore.CYAN}New clue unlocked!"
+            if lives_left <= 1:
+               message = f"{Fore.RED}Not enough lives! You need at least 2 ♥ to unlock a clue."
+            else:
+               unlocked_clues.append(available_clues.pop(0))
+               clues_remaining -= 1
+               wrong_guesses += 1
+               message = f"{Fore.CYAN}New clue unlocked! (Cost 1 ♥)"
          elif not available_clues:
             message = f"{Fore.YELLOW}No more clues exist for this word!"
          else:
@@ -277,12 +299,38 @@ def play_game():
          continue
 
 
+      if len(guess) > 1:
+         if not all(ch.isalpha() or ch == " " for ch in guess):
+            message = f"{Fore.RED}Invalid input.Enter a single letter or the full word"
+            continue
+
+         if guess == answer:
+            clear_screen()
+            display_hearts(max_lives - wrong_guesses, max_lives)
+            display_man(wrong_guesses, max_lives)
+            display_answer(answer)
+            print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
+            input("\nPress Enter to return to menu...")
+            break
+         else:
+            wrong_guesses += 1
+            if wrong_guesses >= max_lives:
+               clear_screen()
+               display_hearts(0, max_lives)
+               display_man(max_lives, max_lives)
+               display_answer(answer)
+               print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
+               input("\nPress Enter to return to menu...")
+               break
+            message = f"{Fore.RED}'{guess.upper()}' is not the word! (-1 ♥)"
+            continue
+
       if len(guess) != 1 or not guess.isalpha():
-         message = f"{Fore.RED}Invalid input.Please enter a single letter"
+         message = f"{Fore.RED}Invalid input. Please enter a single letter or the full word."
          continue
 
       if guess in guessed_letters:
-         message = f"{Fore.YELLOW}'{guess}' was already guessed."
+         message = f"{Fore.YELLOW}'{guess.upper()}' was already guessed."
          continue
 
       guessed_letters.add(guess)
@@ -313,6 +361,7 @@ def play_game():
          input("\nPress Enter to return to menu...")
          break
 
+      
 def daily_challenge():
    pass
 
