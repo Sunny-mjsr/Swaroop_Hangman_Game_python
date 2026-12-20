@@ -1,5 +1,5 @@
 import os
-#Future note for me add the ability to ask first or reveal any letter and increas no of words
+#alphabets and able to put entire word also
 
 #HANGMAN GAME
 from wordslist import words
@@ -115,7 +115,7 @@ def select_mode():
          for idx, name in enumerate(mode_names):
             info = MODES[name]
             prefix = " ▶ " if idx == selected else "   "
-            text = f"{prefix}{name:<10} | {info["lives"]} Hearts | {info['extra_clues']} Extra Clues"
+            text = f"{prefix}{name:<10} | {info['lives']} Hearts | {info['extra_clues']} Extra Clues"
             color = info["color"] + (Style.BRIGHT if idx == selected else "")
             print(f"{Fore.CYAN}║ {color}{text:<40} {Fore.CYAN}║")
 
@@ -180,8 +180,9 @@ def play_game():
       unlocked_clues.append(available_clues.pop(0))
 
 
-   hint = ["_"] * len(answer)
+   hint = [" " if ch == " " else "_" for ch in answer]
    wrong_guesses = 0
+   reveal_cost = 1
    guessed_letters = set()
    message = ""
 
@@ -191,12 +192,17 @@ def play_game():
 
       #header info
      
-      print(f"Mode: {mode_config['color']}{current_mode}{Style.RESET_ALL}|  Extra Clues Left: {Fore.CYAN}{clues_remaining}")
+      print(
+         f"Mode: {mode_config['color']}{current_mode}{Style.RESET_ALL} | "
+         f"Extra Clues Left: {Fore.CYAN}{clues_remaining}{Style.RESET_ALL} | "
+         f"Reveal Cost: {Fore.RED}{reveal_cost} ♥"
+      )
+
       display_hearts(lives_left, max_lives)
       display_man(wrong_guesses, max_lives)
 
       #description and clues
-      print(f"Mode: {mode_config['color']}{current_mode}{Style.RESET_ALL}  |  Extra Clues Left: {Fore.CYAN}{clues_remaining}")
+      print(f"{Fore.LIGHTBLUE_EX}Category/Desc:{Style.RESET_ALL} {description}")
       print(f"{Fore.MAGENTA}Clues:{Style.RESET_ALL}")
       for i, clue in enumerate(unlocked_clues, 1):
          print(f"  {i}. {clue}")
@@ -210,9 +216,17 @@ def play_game():
          print(f"\n{message}")   
          message = ""
 
-      prompt_text = "\nEnter a letter"
+      #Dynamic prompt showing available commands
+      options_hint = []
       if clues_remaining > 0 and available_clues:
-         prompt_text += f" (or type {Fore.CYAN}'clue'{Style.RESET_ALL} for a hint)"
+         options_hint.append(f"{Fore.CYAN}'clue'{Style.RESET_ALL} for a hint")
+      if lives_left > reveal_cost and "_" in hint:
+         heart_word = "life" if reveal_cost == 1 else "lives"
+         options_hint.append(f"{Fore.LIGHTGREEN_EX}'reveal'{Style.RESET_ALL} for a letter ({reveal_cost} {heart_word})")  
+
+      prompt_text = "\nEnter a letter"
+      if options_hint:
+         prompt_text += f" (or type {' / '.join(options_hint)})"
       prompt_text += ": "
 
 
@@ -229,8 +243,41 @@ def play_game():
             message = f"{Fore.RED}You have no extra clues left in {current_mode} mode!"
          continue
 
+      if guess == "reveal":
+         unrevealed_indices = [i for i,ch in enumerate(hint) if ch == "_"]
+         if not unrevealed_indices:
+            message = f"{Fore.YELLOW}All letters are already revealed!"
+         elif lives_left <= reveal_cost:
+            message = f"{Fore.RED}Not enough lives! You need at least {reveal_cost + 1} ♥ to survive a reveal."
+         else:
+            target_letter = answer[random.choice(unrevealed_indices)]
+            for i, ch in enumerate(answer):
+               if ch == target_letter:
+                  hint[i] = target_letter
+            guessed_letters.add(target_letter)
+
+            wrong_guesses += reveal_cost
+            spent = reveal_cost
+            reveal_cost += 1
+
+            #check if the revealed letter won the game
+            if "_" not in hint:
+               clear_screen()
+               display_hearts(max_lives - wrong_guesses, max_lives)
+               display_man(wrong_guesses, max_lives)
+               display_answer(answer)
+               print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
+               input("\nPress Enter to return to menu...")
+               break
+
+            message = (
+               f"{Fore.LIGHTGREEN_EX}Revealed '{target_letter.upper()}' "
+               f"(cost {spent} ♥ — next reveal costs {reveal_cost} ♥)."
+            )
+         continue
+
+
       if len(guess) != 1 or not guess.isalpha():
-         print("Invalid Input")
          message = f"{Fore.RED}Invalid input.Please enter a single letter"
          continue
 
