@@ -8,6 +8,7 @@ import time
 from colorama import Fore, init, Back, Style
 import random
 import sys
+import json
 
 #Cross platform
 if os.name == 'nt':
@@ -19,7 +20,8 @@ else:
 init(autoreset=True)
 
 current_mode = "Normal"
-
+sound_enabled = True
+STATS_FILE = "hangman_stats.json"
 
 MODES = {
    "Normal": {"lives": 6, "extra_clues": 3, "color": Fore.GREEN},
@@ -90,6 +92,7 @@ def display_man(wrong_guesses, max_lives):
    print(Fore.CYAN + "=================")
 
 def display_hearts(lives_left, max_lives):
+   lives_left = max(0, lives_left)
    hearts = (Fore.RED + "♥ " * lives_left) + (Fore.LIGHTBLACK_EX + "♡ " * (max_lives - lives_left))
    print(f"Lives: {hearts}")
 
@@ -180,8 +183,38 @@ def get_gradient_text(text:str, shift:float = 0.0, scale: float = 1.0) -> str:
    result.append("\033[0m")
    return "".join(result)
 
+def play_sound(effect):
+   if not sound_enabled:
+      return
+   print("\a", end="", flush = True)
+   if effect in ("win", "lose"):
+      time.sleep(0.15)
+      print("\a", end = "", flush = True)
 
-#Placeholders for now
+def load_stats():
+   default_stats = {"played": 0,"won": 0,"lost": 0,"current_streak": 0,"best_streak": 0 }
+   if not os.path.exists(STATS_FILE):
+      return default_stats
+   try:
+      with open(STATS_FILE, "r") as f:
+         return json.load(f)
+   except (json.JSONDecodeError, IOError):
+      return default_stats
+
+def record_game(won: bool):
+   stats = load_stats()
+   stats["played"] += 1
+   if won:
+      stats["won"] += 1
+      stats["current_streak"] += 1
+      if stats["current_streak"] > stats["best_streak"]:
+         stats["best_streak"] = stats["current_streak"]
+   else:
+      stats["lost"] += 1
+      stats["current_streak"] = 0
+   with open(STATS_FILE, "w") as f:
+      json.dump(stats, f, indent = 4)
+
 def play_game():
    clear_screen()
    mode_config = MODES[current_mode]
@@ -289,6 +322,8 @@ def play_game():
                display_man(wrong_guesses, max_lives)
                display_answer(answer)
                print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
+               play_sound("win")
+               record_game(True)
                input("\nPress Enter to return to menu...")
                break
 
@@ -301,7 +336,7 @@ def play_game():
 
       if len(guess) > 1:
          if not all(ch.isalpha() or ch == " " for ch in guess):
-            message = f"{Fore.RED}Invalid input.Enter a single letter or the full word"
+            message = f"{Fore.RED}Invalid input. Enter a single letter or the full word"
             continue
 
          if guess == answer:
@@ -310,6 +345,8 @@ def play_game():
             display_man(wrong_guesses, max_lives)
             display_answer(answer)
             print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
+            play_sound("win")
+            record_game(True)
             input("\nPress Enter to return to menu...")
             break
          else:
@@ -320,6 +357,8 @@ def play_game():
                display_man(max_lives, max_lives)
                display_answer(answer)
                print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
+               play_sound("lose")
+               record_game(False)
                input("\nPress Enter to return to menu...")
                break
             message = f"{Fore.RED}'{guess.upper()}' is not the word! (-1 ♥)"
@@ -336,11 +375,13 @@ def play_game():
       guessed_letters.add(guess)
 
       if guess in answer:
+         play_sound("correct")
          for i in range(len(answer)):
             if answer[i] == guess:
                hint[i] = guess
 
       else:
+         play_sound("wrong")
          wrong_guesses += 1
 
       if "_" not in hint:
@@ -349,6 +390,8 @@ def play_game():
          display_man(wrong_guesses, max_lives)
          display_answer(answer)
          print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
+         play_sound("win")
+         record_game(True)
          input("\nPress Enter to return to menu...")
          break
 
@@ -358,6 +401,8 @@ def play_game():
          display_man(max_lives, max_lives)
          display_answer(answer)
          print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
+         play_sound("lose")
+         record_game(False)
          input("\nPress Enter to return to menu...")
          break
 
@@ -369,14 +414,83 @@ def daily_challenge():
 def show_achievements():
    pass
 
-def show_leaderboard():
-   pass
-
 def show_stats():
-   pass
+   clear_screen()
+   stats = load_stats()
+   win_rate = (stats["won"] / stats["played"] * 100) if stats["played"] > 0 else 0.0
 
-def toggle_sound():
-   pass
+   print(Fore.CYAN + "╔══════════════════════════════════════════╗")
+   print(Fore.CYAN + "║" + Fore.WHITE + "              PLAYER STATISTICS           ".center(42) + Fore.CYAN + "║")
+   print(Fore.CYAN + "╠══════════════════════════════════════════╣")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Games Played   : {Fore.YELLOW}{stats['played']:<22}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Games Won      : {Fore.GREEN}{stats['won']:<22}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Games Lost     : {Fore.RED}{stats['lost']:<22}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Win Percentage : {Fore.LIGHTCYAN_EX}{win_rate:>5.1f}%{' ' * 16}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Current Streak : {Fore.MAGENTA}{stats['current_streak']:<22}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Best Streak    : {Fore.LIGHTYELLOW_EX}{stats['best_streak']:<22}{Fore.CYAN}║")
+   print(Fore.CYAN + "╚══════════════════════════════════════════╝")
+   input("\nPress Enter to return to menu...")
+
+def sound_settings():
+   global sound_enabled
+   selected = 0
+   status_msg = ""
+   print('\033[?25l', end="")
+   try:
+      while True:
+         clear_screen()
+         state_text = f"{Fore.GREEN}ON" if sound_enabled else f"{Fore.RED}OFF"
+         menu_items = [
+            f"Toggle Sound (Currently: {'ON' if sound_enabled else 'OFF' })",
+            "Test Audio Beep",
+            "Back to Main Menu",
+         ]
+
+         print(Fore.CYAN + "╔══════════════════════════════════════════╗")
+         print(Fore.CYAN + "║" + Fore.WHITE + "               SOUND SETTINGS             ".center(42) + Fore.CYAN + "║")
+         print(Fore.CYAN + "╠══════════════════════════════════════════╣")
+         print(f"{Fore.CYAN}║  {Fore.WHITE}Audio Status: {state_text}{' ' * (23 if sound_enabled else 22)}{Fore.CYAN}║")
+         print(Fore.CYAN + "╠══════════════════════════════════════════╣")
+
+         for idx, item in enumerate(menu_items):
+            prefix = " ▶ " if idx == selected else "   "
+            color = (Fore.LIGHTCYAN_EX + Style.BRIGHT) if idx == selected else Fore.WHITE
+            print(f"{Fore.CYAN}║ {color}{prefix}{item:<37} {Fore.CYAN}║")
+
+         print(Fore.CYAN + "╠══════════════════════════════════════════╣")
+         print(Fore.CYAN + "║" + Fore.LIGHTBLACK_EX + "      Use ↑ / ↓ Arrow Keys + Enter        ".center(42) + Fore.CYAN + "║")
+         print(Fore.CYAN + "╚══════════════════════════════════════════╝")
+
+         if status_msg:
+            print(f"\n {status_msg}")
+            status_msg = ""
+
+         key = get_key()
+         if key == 'UP':
+            selected = (selected - 1) % len(menu_items)
+         elif key == 'DOWN':
+            selected = (selected + 1) % len(menu_items)
+         elif key == 'ENTER':
+            if selected == 0:
+               sound_enabled = not sound_enabled
+               if sound_enabled:
+                  play_sound("correct")
+                  status_msg = f"{Fore.GREEN}Sound turned ON!"
+               else:
+                  status_msg = f"{Fore.YELLOW}Sound turned OFF!"
+            elif selected == 1:
+               if sound_enabled:
+                  play_sound("win")
+                  status_msg = f"{Fore.CYAN}Played test beep! (Check Codespaces bell if silent)"
+               else:
+                  status_msg = f"{Fore.RED}Sound is OFF! Turn it ON first to test."
+            elif selected == 2:
+               break
+   finally:
+      print('\033[?25h', end='')
+
+
+
 
 def upload_word_pack():
    pass
@@ -387,23 +501,21 @@ def show_title():
    color_shift = 0.0
    first_draw = True
 
-   options = [
-      ('Play Game', Fore.GREEN, play_game),
-      ('Daily Challenge', Fore.LIGHTYELLOW_EX, daily_challenge),
-      ('Mode', Fore.LIGHTCYAN_EX, select_mode),
-      ('Achievements', Fore.MAGENTA, show_achievements),
-      ('Leaderboard', Fore.YELLOW, show_leaderboard),
-      ('Stats', Fore.BLUE, show_stats),
-      ('Sound', Fore.WHITE, toggle_sound),
-      ('Upload Word Pack', Fore.LIGHTGREEN_EX, upload_word_pack),
-      ('Quit', Fore.RED, None),
-   ]
-
    clear_screen()
    print('\033[?25l', end='')
 
    try:
       while True:
+         options = [
+            ('Play Game', Fore.GREEN, play_game),
+            ('Daily Challenge', Fore.LIGHTYELLOW_EX, daily_challenge),
+            ('Mode', Fore.LIGHTCYAN_EX, select_mode),
+            ('Achievements', Fore.MAGENTA, show_achievements),
+            ('Stats', Fore.BLUE, show_stats),
+            ('Sound', Fore.WHITE, sound_settings),
+            ('Upload Word Pack', Fore.LIGHTGREEN_EX, upload_word_pack),
+            ('Quit', Fore.RED, None),
+         ]
          print('\033[2J\033[H', end='')
          width = 58
 
