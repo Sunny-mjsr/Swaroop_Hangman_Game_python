@@ -1,0 +1,47 @@
+[
+  {
+    "word": "python",
+    "description": "Popular programming language",
+    "clues": [
+      "Named after a British comedy group",
+      "Uses indentation instead of curly braces",
+      "Shares its name with a large snake"
+    ]
+  },
+  {
+    "word": "arduino",
+    "description": "Open-source microcontroller platform",
+    "clues": [
+      "Uses a blue circuit board for prototyping",
+      "Programs are called sketches",
+      "Often used with breadboards and LEDs"
+    ]
+  },
+  {
+    "word": "hollow knight",
+    "description": "Indie action-adventure video game",
+    "clues": [
+      "Set in a ruined underground insect kingdom",
+      "Developed by Team Cherry",
+      "Players use a weapon called a Nail"
+    ]
+  },
+  {
+    "word": "fibonacci",
+    "description": "Famous number sequence in mathematics",
+    "clues": [
+      "Each number is the sum of the two before it",
+      "Starts with 0, 1, 1, 2, 3, 5",
+      "Closely linked to the golden ratio"
+    ]
+  },
+  {
+    "word": "galaxy",
+    "description": "Massive system of stars and dust",
+    "clues": [
+      "Held together by gravity",
+      "Earth belongs to the Milky Way",
+      "Can be spiral, elliptical, or irregular"
+    ]
+  }
+]

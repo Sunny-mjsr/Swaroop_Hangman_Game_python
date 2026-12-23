@@ -22,6 +22,7 @@ init(autoreset=True)
 current_mode = "Normal"
 sound_enabled = True
 STATS_FILE = "hangman_stats.json"
+CUSTOM_WORDS_FILE = "custom_word.json"
 
 MODES = {
    "Normal": {"lives": 6, "extra_clues": 3, "color": Fore.GREEN},
@@ -215,6 +216,137 @@ def record_game(won: bool):
    with open(STATS_FILE, "w") as f:
       json.dump(stats, f, indent = 4)
 
+def load_custom_words():
+   if not os.path.exists(CUSTOM_WORDS_FILE):
+      return
+   try:
+      with open(CUSTOM_WORDS_FILE, "r", encoding="utf-8") as f:
+         custom_entries = json.load(f)
+   except (OSError, json.JSONDecodeError):
+      return
+
+   if not isinstance(custom_entries, list):
+      return
+
+   existing = {item["word"].strip().lower() for item in words}
+   for entry in custom_entries:
+      if not isinstance(entry, dict):
+         continue
+      word = entry.get("word")
+      desc = entry.get("description")
+      clues = entry.get("clues")
+      if (
+         isinstance(word,str) and word.strip()
+         and isinstance(desc,str) and desc.strip()
+         and isinstance(clues,list) and all(isinstance(c, str) and c.strip() for c in clues)   
+      ):
+         key = word.strip().lower()
+         if key not in existing:
+            words.append({
+               "word": word.strip(),
+               "descripion": desc.strip(),
+               "clues": [c.strip() for c in clues]
+            })
+            existing.add(key)
+
+def upload_word_pack():
+   clear_screen()
+   print(Fore.CYAN + "╔══════════════════════════════════════════╗")
+   print(Fore.CYAN + "║" + Fore.WHITE + "            UPLOAD WORD PACK              ".center(42) + Fore.CYAN + "║")
+   print(Fore.CYAN + "╠══════════════════════════════════════════╣")
+   print(f"{Fore.CYAN}║  {Fore.LIGHTBLACK_EX}Expected JSON format:{' ' * 19}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.LIGHTYELLOW_EX}[{{\"word\": \"...\", \"description\": \"...\",{' ' * 2}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.LIGHTYELLOW_EX}  \"clues\": [\"c1\", \"c2\", \"c3\"]}}]{' ' * 9}{Fore.CYAN}║")
+   print(Fore.CYAN + "╠══════════════════════════════════════════╣")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Total words currently loaded: {Fore.GREEN}{len(words):<10}{Fore.CYAN}║")
+   print(Fore.CYAN + "╚══════════════════════════════════════════╝")
+
+   path = input(
+      f"\n{Fore.LIGHTCYAN_EX}Enter path to JSON file{Style.RESET_ALL}"
+      f"(or press Enter to cancel): "
+   ).strip().strip('"').strip("'")
+
+   if not path:
+      return
+
+   if not os.path.exists(path):
+      print(f"\n{Fore.RED}File not found: {Fore.WHITE}{path}")
+      input("\nPress Enter to return to menu...")
+      return
+
+   try:
+      with open(path, "r", encoding="utf-8") as f:
+         pack = json.load(f)
+   except (OSError, json.JSONDecodeError) as err:
+      print(f"\n{Fore.RED}Could not read JSON file: {Fore.WHITE}{err}")
+      input("\nPress Enter to return to menu...")
+      return
+
+   if not isinstance(pack, list):
+      print(f"\n{Fore.RED}Invalid format: JSON root must be a list of word objects.")
+      input("\nPress Enter to return to menu...")
+      return
+
+   existing = {item["word"].strip().lower() for item in words}
+   added_entries = []
+   skipped_invalid = 0
+   skipped_duplicate = 0
+
+   for entry in pack:
+      if not isinstance(entry, dict):
+         skipped_invalid += 1
+         continue
+
+      word = entry.get("word")
+      desc = entry.get("description")
+      clues = entry.get("clues")
+
+      if(
+         not isinstance(word, str) or not word.strip()
+         or not isinstance(desc, str) or not desc.strip()
+         or not isinstance(clues, list)
+         or not all(isinstance(c, str) and c.strip() for c in clues)
+      ):
+         skipped_invalid += 1
+         continue
+      clean_word = word.strip()
+      key = clean_word.lower()
+      if key in existing:
+         skipped_duplicate += 1
+         continue
+
+      clean_entry = {
+         "word": clean_word,
+         "description": desc.strip(),
+         "clues": [c.strip() for c in clues],
+      }
+      words.append(clean_entry)
+      added_entries.append(clean_entry)
+      existing.add(key)
+
+   if added_entries:
+      saved = []
+      if os.path.exists(CUSTOM_WORDS_FILE):
+         try:
+            with open(CUSTOM_WORDS_FILE, "r", encoding="utf-8") as f:
+               data = json.load(f)
+               if isinstance(data, list):
+                  saved = data
+         except (OSError, json.JSONDecodeError):
+            saved = []
+      saved.extend(added_entries)
+      with open(CUSTOM_WORDS_FILE, "w", encoding="utf-8") as f:
+         json.dump(saved, f, indent=4)
+
+   print(f"\n{Fore.CYAN}┌──────────────── SUMMARY ─────────────────┐")
+   print(f"{Fore.CYAN}│  {Fore.GREEN}Added              : {len(added_entries):<19}{Fore.CYAN}│")
+   print(f"{Fore.CYAN}│  {Fore.YELLOW}Skipped (duplicate): {skipped_duplicate:<19}{Fore.CYAN}│")
+   print(f"{Fore.CYAN}│  {Fore.RED}Skipped (invalid)  : {skipped_invalid:<19}{Fore.CYAN}│")
+   print(f"{Fore.CYAN}│  {Fore.WHITE}New total words    : {len(words):<19}{Fore.CYAN}│")
+   print(f"{Fore.CYAN}└──────────────────────────────────────────┘")
+   play_sound("correct" if added_entries else "wrong")
+   input("\nPress Enter to return to menu...")
+   
 def play_game():
    clear_screen()
    mode_config = MODES[current_mode]
@@ -489,13 +621,6 @@ def sound_settings():
    finally:
       print('\033[?25h', end='')
 
-
-
-
-def upload_word_pack():
-   pass
-
-
 def show_title():
    selected = 0
    color_shift = 0.0
@@ -605,4 +730,5 @@ def show_title():
 
 
 if __name__ == "__main__":
+   load_custom_words()
    show_title()
