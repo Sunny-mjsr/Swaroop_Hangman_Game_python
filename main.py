@@ -9,6 +9,7 @@ from colorama import Fore, init, Back, Style
 import random
 import sys
 import json
+from datetime import date
 
 #Cross platform
 if os.name == 'nt':
@@ -23,6 +24,8 @@ current_mode = "Normal"
 sound_enabled = True
 STATS_FILE = "hangman_stats.json"
 CUSTOM_WORDS_FILE = "custom_word.json"
+BASE_WORDS = list(words)
+DAILY_FILE = "daily_challenge.json"
 
 MODES = {
    "Normal": {"lives": 6, "extra_clues": 3, "color": Fore.GREEN},
@@ -103,7 +106,10 @@ def display_hint(hint):
 def display_answer(answer):
    print("\nWord: " + Fore.GREEN + " ".join(answer))
 
-def display_alphabet_bar(guessed_letters, answer):
+def display_alphabet_bar(guessed_letters, answer, wrong_word_guesses=None):
+   if wrong_word_guesses:
+      tried = ", ".join(w.upper() for w in sorted(wrong_word_guesses))
+      print(f"{Fore.LIGHTBLACK_EX}Failed words: {tried}{Style.RESET_ALL}")
    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
    styled_letters = []
    dark_grey = "\033[38;2;95;95;95m"
@@ -233,7 +239,7 @@ def load_custom_words():
       if not isinstance(entry, dict):
          continue
       word = entry.get("word")
-      desc = entry.get("description")
+      desc = entry.get("description", "")
       clues = entry.get("clues")
       if (
          isinstance(word,str) and word.strip()
@@ -244,7 +250,7 @@ def load_custom_words():
          if key not in existing:
             words.append({
                "word": word.strip(),
-               "descripion": desc.strip(),
+               "description": desc.strip(),
                "clues": [c.strip() for c in clues]
             })
             existing.add(key)
@@ -347,13 +353,13 @@ def upload_word_pack():
    play_sound("correct" if added_entries else "wrong")
    input("\nPress Enter to return to menu...")
    
-def play_game():
+def play_game(forced_entry=None):
    clear_screen()
    mode_config = MODES[current_mode]
    max_lives = mode_config["lives"]
    clues_remaining = mode_config["extra_clues"]
 
-   entry = random.choice(words)
+   entry = forced_entry if forced_entry is not None else random.choice(words)
    answer = entry["word"].lower()
    description = entry["description"]
    available_clues = list(entry["clues"])
@@ -368,6 +374,7 @@ def play_game():
    wrong_guesses = 0
    reveal_cost = 1
    guessed_letters = set()
+   wrong_word_guesses = set()
    message = ""
 
    while True:
@@ -393,7 +400,7 @@ def play_game():
 
       display_hint(hint)
 
-      display_alphabet_bar(guessed_letters, answer)
+      display_alphabet_bar(guessed_letters, answer, wrong_word_guesses)
 
       if message:
          print(f"\n{message}")   
@@ -413,7 +420,11 @@ def play_game():
       prompt_text += ": "
 
 
-      guess = input(prompt_text).strip().lower()
+      guess = " ".join(input(prompt_text).strip().lower().split())
+
+      if not guess:
+         message = f"{Fore.YELLOW}Please enter  a letter, a full word, or a command."
+         continue
 
       if guess == "clue":
          if clues_remaining > 0 and available_clues:
@@ -482,7 +493,12 @@ def play_game():
             input("\nPress Enter to return to menu...")
             break
          else:
+            if guess in wrong_word_guesses:
+               message= f"{Fore.YELLOW}You already tried '{guess.upper()}' and it wasn't the word."
+               continue
+            wrong_word_guesses.add(guess)
             wrong_guesses += 1
+            play_sound("wrong")
             if wrong_guesses >= max_lives:
                clear_screen()
                display_hearts(0, max_lives)
@@ -538,9 +554,61 @@ def play_game():
          input("\nPress Enter to return to menu...")
          break
 
+def get_daily_entry():
+   pool = BASE_WORDS if BASE_WORDS else words
+   seed = date.today().toordinal()
+   rng = random.Random(seed)
+   return rng.choice(pool)
+
+def load_daily_status():
+   today_key = date.today().isoformat()
+   if not os.path.exists(DAILY_FILE):
+      return {"date": today_key, "completed":False, "won":None}
+   try:
+      with open(DAILY_FILE, "r", encoding="utf-8") as f:
+         data = json.load(f)
+      if not isinstance(data, dict) or data.get("date") != today_key:
+         return {"date": today_key, "completed":False, "won":None}
+      return data
+   except(OSError, json.JSONDecodeError):
+      return {"date": today_key, "completed":False, "won":None}
+
+def save_daily_status(won: bool):
+   payload = {
+      "date": date.today().isoformat(),
+      "completed": True,
+      "won": won,
+   }
+   with open(DAILY_FILE, "w", encoding="utf-8") as f:
+      json.dump(payload, f,indent=4)
       
 def daily_challenge():
-   pass
+   clear_screen()
+   pool = BASE_WORDS if BASE_WORDS else words
+   if not pool:
+      print(f"{Fore.RED}No words available for Daily Challenge")
+      input("\nPress Enter to return to menu...")
+      return
+
+   status = load_daily_status()
+   entry = get_daily_entry()
+
+   if status.get("completed"):
+      outcome = "WON" if status.get("won") else "LOST"
+      color = Fore.GREEN if status.get("won") else Fore.RED
+      print(Fore.CYAN + "╔══════════════════════════════════════════╗")
+      print(Fore.CYAN + "║" + Fore.WHITE + "             DAILY CHALLENGE              ".center(42) + Fore.CYAN + "║")
+      print(Fore.CYAN + "╠══════════════════════════════════════════╣")
+      print(f"{Fore.CYAN}║  Date   : {Fore.YELLOW}{date.today().isoformat():<30}{Fore.CYAN}║")
+      print(f"{Fore.CYAN}║  Status : {color}{outcome:<30}{Fore.CYAN}║")
+      print(f"{Fore.CYAN}║  Word   : {Fore.GREEN}{entry['word'].upper():<30}{Fore.CYAN}║")
+      print(Fore.CYAN + "╚══════════════════════════════════════════╝")
+      input("\nAlready completed today. Press Enter to return to menu...")
+      return
+
+   won = play_game(forced_entry=entry)
+   if won is not None:
+      save_daily_status(bool(won))
 
 
 def show_achievements():
