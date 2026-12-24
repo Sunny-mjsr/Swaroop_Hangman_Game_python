@@ -28,10 +28,10 @@ BASE_WORDS = list(words)
 DAILY_FILE = "daily_challenge.json"
 
 MODES = {
-   "Normal": {"lives": 6, "extra_clues": 3, "color": Fore.GREEN},
-   "Medium": {"lives": 5, "extra_clues": 2, "color": Fore.YELLOW},
-   "Hard": {"lives": 4, "extra_clues": 1, "color": Fore.LIGHTRED_EX},
-   "Hardcore": {"lives": 3, "extra_clues": 0, "color": Fore.RED},
+   "Normal": {"lives": 6, "extra_clues": 3, "color": Fore.GREEN, "xp_mult": 1.0},
+   "Medium": {"lives": 5, "extra_clues": 2, "color": Fore.YELLOW, "xp_mult": 2.0},
+   "Hard": {"lives": 4, "extra_clues": 1, "color": Fore.LIGHTRED_EX, "xp_mult": 2.5},
+   "Hardcore": {"lives": 3, "extra_clues": 0, "color": Fore.RED, "xp_mult": 3.0},
 }
 
 def clear_screen():
@@ -68,6 +68,78 @@ def get_key():
          return None
       finally:
          termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+def calculate_xp(won: bool, wrong_guesses: int,max_lives:int, mode_name:str, is_daily: bool = False) -> int:
+   if not won:
+      return 10
+   base_xp = 50
+   life_bonus = (max_lives - wrong_guesses) * 15
+   mode_mult = MODES[mode_name]["xp_mult"]
+   daily_bonus = 50 if is_daily else 0
+   return int((base_xp + life_bonus) * mode_mult) + daily_bonus
+
+def get_level_info(total_xp: int):
+   level = (total_xp // 200) + 1
+   xp_in_level  = total_xp % 200
+   return level, xp_in_level, 200
+
+ACHIEVEMENTS = [
+   {
+      "id": "win_10",
+      "name": "Word Hunter",
+      "desc": "Win 10 games total",
+      "check": lambda s: s["won"] >= 10,
+   },
+   {
+      "id": "win_50",
+      "name": "Vocabulary Master",
+      "desc": "Win 50 games total",
+      "check": lambda s: s["won"] >= 50,
+   },
+   {
+      "id": "win_100",
+      "name": "Lexicon Legend",
+      "desc": "Win 100 games total",
+      "check": lambda s: s["won"] >= 100,
+   },
+   {
+      "id": "streak_5",
+      "name": "On Fire",
+      "desc": "Reach a win streak of 5",
+      "check": lambda s: s["best_streak"] >= 5,
+   },
+   {
+      "id": "streak_15",
+      "name": "Unstoppable",
+      "desc": "Reach a win streak of 15",
+      "check": lambda s: s["best_streak"] >= 15,
+   },
+   {
+      "id": "flawless_5",
+      "name": "Perfectionist",
+      "desc": "5 wins with 0 wrong guesses",
+      "check": lambda s: s["flawless_wins"] >= 5,
+   },
+   {
+      "id": "hardcore_5",
+      "name": "No Fear",
+      "desc": "Win 5 Hardcore mode games",
+      "check": lambda s: s["hardcore_wins"] >= 5,
+   },
+   {
+      "id": "daily_7",
+      "name": "Daily Champion",
+      "desc": "Win 7 Daily Challenges",
+      "check": lambda s: s["daily_wins"] >= 7,
+   },
+   {
+      "id": "level_10",
+      "name": "Rising Star",
+      "desc": "Reach Level 10 (1800+ XP)",
+      "check": lambda s: s["xp"] >= 1800,
+   },
+]
+
 
 
 hangman_art = {
@@ -199,18 +271,23 @@ def play_sound(effect):
       print("\a", end = "", flush = True)
 
 def load_stats():
-   default_stats = {"played": 0,"won": 0,"lost": 0,"current_streak": 0,"best_streak": 0 }
+   default_stats = {"played": 0,"won": 0,"lost": 0,"current_streak": 0,"best_streak": 0, "xp": 0}
    if not os.path.exists(STATS_FILE):
       return default_stats
    try:
       with open(STATS_FILE, "r") as f:
-         return json.load(f)
+         data = json.load(f)
+
+      for k, v in default_stats.items():
+         data.setdefault(k, v)
+      return data
    except (json.JSONDecodeError, IOError):
       return default_stats
 
-def record_game(won: bool):
+def record_game(won: bool,xp_earned: int=0):
    stats = load_stats()
    stats["played"] += 1
+   stats["xp"] = stats.get("xp", 0) + xp_earned
    if won:
       stats["won"] += 1
       stats["current_streak"] += 1
@@ -466,9 +543,11 @@ def play_game(forced_entry=None):
                display_answer(answer)
                print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
                play_sound("win")
-               record_game(True)
                input("\nPress Enter to return to menu...")
-               break
+               xp = calculate_xp(True, wrong_guesses, max_lives, current_mode, is_daily=(forced_entry is not None))
+               record_game(True, xp)
+               print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
+               return True
 
             message = (
                f"{Fore.LIGHTGREEN_EX}Revealed '{target_letter.upper()}' "
@@ -489,9 +568,11 @@ def play_game(forced_entry=None):
             display_answer(answer)
             print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
             play_sound("win")
-            record_game(True)
             input("\nPress Enter to return to menu...")
-            break
+            xp = calculate_xp(True, wrong_guesses, max_lives, current_mode, is_daily=(forced_entry is not None))
+            record_game(True, xp)
+            print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
+            return True
          else:
             if guess in wrong_word_guesses:
                message= f"{Fore.YELLOW}You already tried '{guess.upper()}' and it wasn't the word."
@@ -506,9 +587,12 @@ def play_game(forced_entry=None):
                display_answer(answer)
                print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
                play_sound("lose")
-               record_game(False)
                input("\nPress Enter to return to menu...")
-               break
+               xp = calculate_xp(False, max_lives, max_lives, current_mode, is_daily=(forced_entry is not None))
+               record_game(False, xp)
+               print(f"{Fore.LIGHTBLACK_EX}+{xp} XP (participation){Style.RESET_ALL}")
+               return False
+
             message = f"{Fore.RED}'{guess.upper()}' is not the word! (-1 ♥)"
             continue
 
@@ -539,9 +623,11 @@ def play_game(forced_entry=None):
          display_answer(answer)
          print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
          play_sound("win")
-         record_game(True)
          input("\nPress Enter to return to menu...")
-         break
+         xp = calculate_xp(True, wrong_guesses, max_lives, current_mode, is_daily=(forced_entry is not None))
+         record_game(True, xp)
+         print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
+         return True
 
       elif wrong_guesses >= max_lives:
          clear_screen()
@@ -550,9 +636,12 @@ def play_game(forced_entry=None):
          display_answer(answer)
          print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
          play_sound("lose")
-         record_game(False)
          input("\nPress Enter to return to menu...")
-         break
+         xp = calculate_xp(False, max_lives, max_lives, current_mode, is_daily=(forced_entry is not None))
+         record_game(False, xp)
+         print(f"{Fore.LIGHTBLACK_EX}+{xp} XP (participation){Style.RESET_ALL}")
+         return False
+
 
 def get_daily_entry():
    pool = BASE_WORDS if BASE_WORDS else words
@@ -599,9 +688,9 @@ def daily_challenge():
       print(Fore.CYAN + "╔══════════════════════════════════════════╗")
       print(Fore.CYAN + "║" + Fore.WHITE + "             DAILY CHALLENGE              ".center(42) + Fore.CYAN + "║")
       print(Fore.CYAN + "╠══════════════════════════════════════════╣")
-      print(f"{Fore.CYAN}║  Date   : {Fore.YELLOW}{date.today().isoformat():<30}{Fore.CYAN}║")
-      print(f"{Fore.CYAN}║  Status : {color}{outcome:<30}{Fore.CYAN}║")
-      print(f"{Fore.CYAN}║  Word   : {Fore.GREEN}{entry['word'].upper():<30}{Fore.CYAN}║")
+      print(f"{Fore.CYAN}║  Date   : {Fore.YELLOW}{date.today().isoformat():<31}{Fore.CYAN}║")
+      print(f"{Fore.CYAN}║  Status : {color}{outcome:<31}{Fore.CYAN}║")
+      print(f"{Fore.CYAN}║  Word   : {Fore.GREEN}{entry['word'].upper():<31}{Fore.CYAN}║")
       print(Fore.CYAN + "╚══════════════════════════════════════════╝")
       input("\nAlready completed today. Press Enter to return to menu...")
       return
@@ -619,16 +708,22 @@ def show_stats():
    stats = load_stats()
    win_rate = (stats["won"] / stats["played"] * 100) if stats["played"] > 0 else 0.0
 
+   level, xp_in_lvl, xp_needed = get_level_info(stats["xp"])
+
    print(Fore.CYAN + "╔══════════════════════════════════════════╗")
    print(Fore.CYAN + "║" + Fore.WHITE + "              PLAYER STATISTICS           ".center(42) + Fore.CYAN + "║")
    print(Fore.CYAN + "╠══════════════════════════════════════════╣")
-   print(f"{Fore.CYAN}║  {Fore.WHITE}Games Played   : {Fore.YELLOW}{stats['played']:<22}{Fore.CYAN}║")
-   print(f"{Fore.CYAN}║  {Fore.WHITE}Games Won      : {Fore.GREEN}{stats['won']:<22}{Fore.CYAN}║")
-   print(f"{Fore.CYAN}║  {Fore.WHITE}Games Lost     : {Fore.RED}{stats['lost']:<22}{Fore.CYAN}║")
-   print(f"{Fore.CYAN}║  {Fore.WHITE}Win Percentage : {Fore.LIGHTCYAN_EX}{win_rate:>5.1f}%{' ' * 16}{Fore.CYAN}║")
-   print(f"{Fore.CYAN}║  {Fore.WHITE}Current Streak : {Fore.MAGENTA}{stats['current_streak']:<22}{Fore.CYAN}║")
-   print(f"{Fore.CYAN}║  {Fore.WHITE}Best Streak    : {Fore.LIGHTYELLOW_EX}{stats['best_streak']:<22}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Games Played   : {Fore.YELLOW}{stats['played']:<23}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Games Won      : {Fore.GREEN}{stats['won']:<23}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Games Lost     : {Fore.RED}{stats['lost']:<23}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Win Percentage : {Fore.LIGHTCYAN_EX}{win_rate:>5.1f}%{' ' * 17}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Current Streak : {Fore.MAGENTA}{stats['current_streak']:<23}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Best Streak    : {Fore.LIGHTYELLOW_EX}{stats['best_streak']:<23}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Total XP       : {Fore.LIGHTGREEN_EX}{stats['xp']:<23}{Fore.CYAN}║")
+   print(f"{Fore.CYAN}║  {Fore.WHITE}Level          : {Fore.LIGHTCYAN_EX}{f'{level} ({xp_in_lvl}/{xp_needed})':<23}{Fore.CYAN}║")
    print(Fore.CYAN + "╚══════════════════════════════════════════╝")
+
+
    input("\nPress Enter to return to menu...")
 
 def sound_settings():
