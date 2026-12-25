@@ -1,0 +1,6 @@
+{
+    "packages": ["colorama"],
+    "files": {
+        "./wordslist.py": "./wordslist.py"
+    }
+}
