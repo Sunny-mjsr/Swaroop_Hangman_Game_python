@@ -3,9 +3,8 @@ import os
 
 #HANGMAN GAME
 from wordslist import words
-import colorama
 import time
-from colorama import Fore, init, Back, Style
+from colorama import Fore, init, Style
 import random
 import sys
 import json
@@ -22,10 +21,11 @@ init(autoreset=True)
 
 current_mode = "Normal"
 sound_enabled = True
-STATS_FILE = "hangman_stats.json"
-CUSTOM_WORDS_FILE = "custom_word.json"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATS_FILE = os.path.join(BASE_DIR, "hangman_stats.json")
+CUSTOM_WORDS_FILE = os.path.join(BASE_DIR, "custom_word.json")
 BASE_WORDS = list(words)
-DAILY_FILE = "daily_challenge.json"
+DAILY_FILE = os.path.join(BASE_DIR, "daily_challenge.json")
 
 MODES = {
    "Normal": {"lives": 6, "extra_clues": 3, "color": Fore.GREEN, "xp_mult": 1.0},
@@ -56,8 +56,11 @@ def get_key():
       old_settings = termios.tcgetattr(fd)
       try:
          tty.setraw(fd)
-         ch = sys.stdin.read(1)
+         ch = os.read(fd, 1).decode(errors="ignore")
+         if ch == '\x03':
+            raise KeyboardInterrupt
          if ch == '\x1b':
+            ch2 = os.read(fd, 2).decode(errors="ignore")
             ch2 = sys.stdin.read(2)
             if ch2 == '[A':
                return 'UP'
@@ -271,7 +274,7 @@ def play_sound(effect):
       print("\a", end = "", flush = True)
 
 def load_stats():
-   default_stats = {"played": 0,"won": 0,"lost": 0,"current_streak": 0,"best_streak": 0, "xp": 0}
+   default_stats = {"played": 0,"won": 0,"lost": 0,"current_streak": 0,"best_streak": 0, "xp": 0,"flawless_wins": 0,"hardcore_wins": 0,"daily_wins": 0,"achievements": []}
    if not os.path.exists(STATS_FILE):
       return default_stats
    try:
@@ -282,9 +285,11 @@ def load_stats():
          data.setdefault(k, v)
       return data
    except (json.JSONDecodeError, IOError):
+      if os.path.exists(STATS_FILE):
+         os.replace(STATS_FILE, STATS_FILE + ".bak")
       return default_stats
 
-def record_game(won: bool,xp_earned: int=0):
+def record_game(won: bool,xp_earned: int=0, wrong_guesses: int = 0, mode_name: str = "Normal", is_daily: bool = False):
    stats = load_stats()
    stats["played"] += 1
    stats["xp"] = stats.get("xp", 0) + xp_earned
@@ -293,11 +298,27 @@ def record_game(won: bool,xp_earned: int=0):
       stats["current_streak"] += 1
       if stats["current_streak"] > stats["best_streak"]:
          stats["best_streak"] = stats["current_streak"]
+      if wrong_guesses == 0:
+         stats["flawless_wins"] += 1
+      if mode_name == "Hardcore":
+         stats["hardcore_wins"] += 1
+      if is_daily:
+         stats["daily_wins"] += 1
    else:
       stats["lost"] += 1
       stats["current_streak"] = 0
+
+   newly_unlocked = []
+   unlocked_ids = set(stats.get("achievements", []))
+   for ach in ACHIEVEMENTS:
+      if ach["id"] not in unlocked_ids and ach["check"](stats):
+         unlocked_ids.add(ach["id"])
+         newly_unlocked.append(ach)
+
    with open(STATS_FILE, "w") as f:
       json.dump(stats, f, indent = 4)
+
+   return newly_unlocked
 
 def load_custom_words():
    if not os.path.exists(CUSTOM_WORDS_FILE):
@@ -430,8 +451,9 @@ def upload_word_pack():
    play_sound("correct" if added_entries else "wrong")
    input("\nPress Enter to return to menu...")
    
-def play_game(forced_entry=None):
+def play_game(forced_entry=None, mode_name=None):
    clear_screen()
+   active_mode = mode_name if mode_name is not None else current_mode
    mode_config = MODES[current_mode]
    max_lives = mode_config["lives"]
    clues_remaining = mode_config["extra_clues"]
@@ -543,10 +565,13 @@ def play_game(forced_entry=None):
                display_answer(answer)
                print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
                play_sound("win")
-               input("\nPress Enter to return to menu...")
+               is_daily = forced_entry is not None
                xp = calculate_xp(True, wrong_guesses, max_lives, current_mode, is_daily=(forced_entry is not None))
-               record_game(True, xp)
+               unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=current_mode, is_daily=is_daily)
                print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
+               for ach in unlocked:
+                  print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
+               input("\nPress Enter to return to menu...")
                return True
 
             message = (
@@ -557,7 +582,7 @@ def play_game(forced_entry=None):
 
 
       if len(guess) > 1:
-         if not all(ch.isalpha() or ch == " " for ch in guess):
+         if not all(ch.isalpha() or ch == ch in (" ", "-", "'") for ch in guess):
             message = f"{Fore.RED}Invalid input. Enter a single letter or the full word"
             continue
 
@@ -568,10 +593,13 @@ def play_game(forced_entry=None):
             display_answer(answer)
             print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
             play_sound("win")
-            input("\nPress Enter to return to menu...")
+            is_daily = forced_entry is not None
             xp = calculate_xp(True, wrong_guesses, max_lives, current_mode, is_daily=(forced_entry is not None))
-            record_game(True, xp)
+            unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=current_mode, is_daily=is_daily)
             print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
+            for ach in unlocked:
+               print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
+            input("\nPress Enter to return to menu...")
             return True
          else:
             if guess in wrong_word_guesses:
@@ -587,10 +615,13 @@ def play_game(forced_entry=None):
                display_answer(answer)
                print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
                play_sound("lose")
-               input("\nPress Enter to return to menu...")
-               xp = calculate_xp(False, max_lives, max_lives, current_mode, is_daily=(forced_entry is not None))
-               record_game(False, xp)
+               is_daily = forced_entry is not None
+               xp = calculate_xp(False, max_lives, max_lives, current_mode, is_daily=is_daily)
+               unlocked = record_game(False, xp, wrong_guesses=max_lives, mode_name=current_mode, is_daily=is_daily)
                print(f"{Fore.LIGHTBLACK_EX}+{xp} XP (participation){Style.RESET_ALL}")
+               for ach in unlocked:
+                  print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
+               input("\nPress Enter to return to menu...")
                return False
 
             message = f"{Fore.RED}'{guess.upper()}' is not the word! (-1 ♥)"
@@ -623,10 +654,13 @@ def play_game(forced_entry=None):
          display_answer(answer)
          print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
          play_sound("win")
-         input("\nPress Enter to return to menu...")
+         is_daily = forced_entry is not None
          xp = calculate_xp(True, wrong_guesses, max_lives, current_mode, is_daily=(forced_entry is not None))
-         record_game(True, xp)
+         unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=current_mode, is_daily=is_daily)
          print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
+         for ach in unlocked:
+            print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
+         input("\nPress Enter to return to menu...")
          return True
 
       elif wrong_guesses >= max_lives:
@@ -636,10 +670,13 @@ def play_game(forced_entry=None):
          display_answer(answer)
          print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
          play_sound("lose")
-         input("\nPress Enter to return to menu...")
-         xp = calculate_xp(False, max_lives, max_lives, current_mode, is_daily=(forced_entry is not None))
-         record_game(False, xp)
+         is_daily = forced_entry is not None
+         xp = calculate_xp(False, max_lives, max_lives, current_mode, is_daily=is_daily)
+         unlocked = record_game(False, xp, wrong_guesses=max_lives, mode_name=current_mode, is_daily=is_daily)
          print(f"{Fore.LIGHTBLACK_EX}+{xp} XP (participation){Style.RESET_ALL}")
+         for ach in unlocked:
+            print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
+         input("\nPress Enter to return to menu...")
          return False
 
 
@@ -695,13 +732,37 @@ def daily_challenge():
       input("\nAlready completed today. Press Enter to return to menu...")
       return
 
-   won = play_game(forced_entry=entry)
-   if won is not None:
-      save_daily_status(bool(won))
+   save_daily_status(False)
+   won = play_game(forced_entry=entry, mode_name="Normal")
+   if won:
+      save_daily_status(True)
 
 
 def show_achievements():
-   pass
+   clear_screen()
+   stats = load_stats()
+   unlocked_ids = set(stats.get("achievements", []))
+   total = len(ACHIEVEMENTS)
+   unlocked_count = len(unlocked_ids)
+   width = 58
+
+   print(Fore.CYAN + "╔" + "═" * width + "╗")
+   print(Fore.CYAN + "║" + Fore.WHITE + f"ACHIEVEMENTS ({unlocked_count}/{total})".center(width) + Fore.CYAN + "║")
+   print(Fore.CYAN + "╠" + "═" * width + "╣")
+
+   for ach in ACHIEVEMENTS:
+      if ach["id"] in unlocked_ids:
+         status_icon = f"{Fore.GREEN}✔"
+         name_color = Fore.GREEN + Style.BRIGHT
+      else:
+         status_icon = f"{Fore.LIGHTBLACK_EX}✖"
+         name_color = Fore.LIGHTBLACK_EX
+
+      line = f"{ach['name']} - {ach['desc']}"
+      print(f"{Fore.CYAN}║  {status_icon} {name_color}{line:<54}{Fore.CYAN}║")
+
+   print(Fore.CYAN + "╚" + "═" * width + "╝")
+   input("\nPress Enter to return to menu...")
 
 def show_stats():
    clear_screen()
@@ -804,7 +865,7 @@ def show_title():
             ('Upload Word Pack', Fore.LIGHTGREEN_EX, upload_word_pack),
             ('Quit', Fore.RED, None),
          ]
-         print('\033[2J\033[H', end='')
+         clear_screen()
          width = 58
 
          print(Fore.CYAN + "╔" + "═" * width + "╗")
@@ -894,4 +955,9 @@ def show_title():
 
 if __name__ == "__main__":
    load_custom_words()
-   show_title()
+   try:
+      show_title()
+   except KeyboardInterrupt:
+      print("\033[?25h", end="")
+      clear_screen()
+      print("Goodbye!")
