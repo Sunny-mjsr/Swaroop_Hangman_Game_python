@@ -44,6 +44,7 @@ It is a feature rich hangman game.I got an idea that why not just add good polis
     Change its Sound dropdown from auto / off to on
     If you want to set both directly in your settings.json instead (Ctrl + Shift + P → Preferences: Open User Settings (JSON)):
     change 
+
     {
     }
 
@@ -55,3 +56,47 @@ It is a feature rich hangman game.I got an idea that why not just add good polis
     }
 }
 
+## Controls
+
+| Context | Action |
+| :--- | :--- |
+| Menus | UP / DOWN Arrow Keys to move,Enter to select|
+|In Game | Type a single letter or full word and press Enter |
+|Unlock Clue | Type `clue` and press enter (costs 1 heart) |
+| Reveal Letter | Type `reveal` and press Enter (escalating heart cost) |
+
+## Custom Word Pack Format
+
+Select **Upload Word Pack** from the main menu and provide the path to a `.json` file structured like this:
+
+[
+  {
+    "word": "compass",
+    "description": "A navigation instrument showing cardinal directions.",
+    "clues": [
+      "Uses a magnetized needle aligned with Earth's field.",
+      "Works even in fog or pitch-black nights.",
+      "Can be thrown off by nearby iron or magnets."
+    ]
+  }
+]
+
+***other ways except this result in Key_Error mid game so use this vesion only for word packs***
+Duplicates and invalid entries are automatically skipped and summarized after import.
+
+## Data Files
+
+The game automatically creates and updates these local json files as you play:
+- `hangman_stats.json` — Stats, XP, levels, streaks, and unlocked achievements.
+- `daily_challenge.json` — Tracks completion status for today's Daily Challenge.
+- `custom_word.json` — Stores words imported through **Upload Word Pack**.
+
+To reset all saved game data, delete those there JSON files and relaunch `main.py`-
+they will ve recreated automatically as needed
+
+## AI DECLARATION
+I have used AI to create word-list and even to create the borders for the title menus as the symbols were difficult to type and also as theu are static files but Even the AI did ,istakes and I resolved them.Find any bugs in the code and I am happy to fix them
+
+## License
+
+This project is open source and available for personal and educational use.

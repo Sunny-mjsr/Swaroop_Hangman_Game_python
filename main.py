@@ -36,6 +36,7 @@ MODES = {
 
 def clear_screen():
     os.system('cls' if os.name == 'nt' else 'clear')
+    print('\033[2J\033[3J\033[H', end='', flush=True)
 
 
 def get_key():
@@ -61,7 +62,6 @@ def get_key():
             raise KeyboardInterrupt
          if ch == '\x1b':
             ch2 = os.read(fd, 2).decode(errors="ignore")
-            ch2 = sys.stdin.read(2)
             if ch2 == '[A':
                return 'UP'
             elif ch2 == '[B':
@@ -315,6 +315,7 @@ def record_game(won: bool,xp_earned: int=0, wrong_guesses: int = 0, mode_name: s
          unlocked_ids.add(ach["id"])
          newly_unlocked.append(ach)
 
+   stats["achievements"] = sorted(unlocked_ids)
    with open(STATS_FILE, "w") as f:
       json.dump(stats, f, indent = 4)
 
@@ -454,11 +455,16 @@ def upload_word_pack():
 def play_game(forced_entry=None, mode_name=None):
    clear_screen()
    active_mode = mode_name if mode_name is not None else current_mode
-   mode_config = MODES[current_mode]
+   mode_config = MODES[active_mode]
    max_lives = mode_config["lives"]
    clues_remaining = mode_config["extra_clues"]
 
+   if not words and forced_entry is None:
+      print("No words available!")
+      input("Press Enter to continue...")
+      return False
    entry = forced_entry if forced_entry is not None else random.choice(words)
+
    answer = entry["word"].lower()
    description = entry["description"]
    available_clues = list(entry["clues"])
@@ -469,7 +475,7 @@ def play_game(forced_entry=None, mode_name=None):
       unlocked_clues.append(available_clues.pop(0))
 
 
-   hint = [" " if ch == " " else "_" for ch in answer]
+   hint = [ch if not ch.isalpha() else "_" for ch in answer]
    wrong_guesses = 0
    reveal_cost = 1
    guessed_letters = set()
@@ -483,7 +489,7 @@ def play_game(forced_entry=None, mode_name=None):
       #header info
      
       print(
-         f"Mode: {mode_config['color']}{current_mode}{Style.RESET_ALL} | "
+         f"Mode: {mode_config['color']}{active_mode}{Style.RESET_ALL} | "
          f"Extra Clues Left: {Fore.CYAN}{clues_remaining}{Style.RESET_ALL} | "
          f"Reveal Cost: {Fore.RED}{reveal_cost} ♥"
       )
@@ -537,7 +543,7 @@ def play_game(forced_entry=None, mode_name=None):
          elif not available_clues:
             message = f"{Fore.YELLOW}No more clues exist for this word!"
          else:
-            message = f"{Fore.RED}You have no extra clues left in {current_mode} mode!"
+            message = f"{Fore.RED}You have no extra clues left in {active_mode} mode!"
          continue
 
       if guess == "reveal":
@@ -566,8 +572,8 @@ def play_game(forced_entry=None, mode_name=None):
                print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
                play_sound("win")
                is_daily = forced_entry is not None
-               xp = calculate_xp(True, wrong_guesses, max_lives, current_mode, is_daily=(forced_entry is not None))
-               unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=current_mode, is_daily=is_daily)
+               xp = calculate_xp(True, wrong_guesses, max_lives, active_mode, is_daily=(forced_entry is not None))
+               unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=active_mode, is_daily=is_daily)
                print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
                for ach in unlocked:
                   print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
@@ -582,7 +588,7 @@ def play_game(forced_entry=None, mode_name=None):
 
 
       if len(guess) > 1:
-         if not all(ch.isalpha() or ch == ch in (" ", "-", "'") for ch in guess):
+         if not all(ch.isalpha() or ch in (" ", "-", "'") for ch in guess):
             message = f"{Fore.RED}Invalid input. Enter a single letter or the full word"
             continue
 
@@ -594,8 +600,8 @@ def play_game(forced_entry=None, mode_name=None):
             print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
             play_sound("win")
             is_daily = forced_entry is not None
-            xp = calculate_xp(True, wrong_guesses, max_lives, current_mode, is_daily=(forced_entry is not None))
-            unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=current_mode, is_daily=is_daily)
+            xp = calculate_xp(True, wrong_guesses, max_lives, active_mode, is_daily=(forced_entry is not None))
+            unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=active_mode, is_daily=is_daily)
             print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
             for ach in unlocked:
                print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
@@ -616,8 +622,8 @@ def play_game(forced_entry=None, mode_name=None):
                print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
                play_sound("lose")
                is_daily = forced_entry is not None
-               xp = calculate_xp(False, max_lives, max_lives, current_mode, is_daily=is_daily)
-               unlocked = record_game(False, xp, wrong_guesses=max_lives, mode_name=current_mode, is_daily=is_daily)
+               xp = calculate_xp(False, max_lives, max_lives, active_mode, is_daily=is_daily)
+               unlocked = record_game(False, xp, wrong_guesses=max_lives, mode_name=active_mode, is_daily=is_daily)
                print(f"{Fore.LIGHTBLACK_EX}+{xp} XP (participation){Style.RESET_ALL}")
                for ach in unlocked:
                   print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
@@ -655,8 +661,8 @@ def play_game(forced_entry=None, mode_name=None):
          print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
          play_sound("win")
          is_daily = forced_entry is not None
-         xp = calculate_xp(True, wrong_guesses, max_lives, current_mode, is_daily=(forced_entry is not None))
-         unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=current_mode, is_daily=is_daily)
+         xp = calculate_xp(True, wrong_guesses, max_lives, active_mode, is_daily=(forced_entry is not None))
+         unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=active_mode, is_daily=is_daily)
          print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
          for ach in unlocked:
             print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
@@ -671,8 +677,8 @@ def play_game(forced_entry=None, mode_name=None):
          print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
          play_sound("lose")
          is_daily = forced_entry is not None
-         xp = calculate_xp(False, max_lives, max_lives, current_mode, is_daily=is_daily)
-         unlocked = record_game(False, xp, wrong_guesses=max_lives, mode_name=current_mode, is_daily=is_daily)
+         xp = calculate_xp(False, max_lives, max_lives, active_mode, is_daily=is_daily)
+         unlocked = record_game(False, xp, wrong_guesses=max_lives, mode_name=active_mode, is_daily=is_daily)
          print(f"{Fore.LIGHTBLACK_EX}+{xp} XP (participation){Style.RESET_ALL}")
          for ach in unlocked:
             print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
@@ -732,10 +738,8 @@ def daily_challenge():
       input("\nAlready completed today. Press Enter to return to menu...")
       return
 
-   save_daily_status(False)
    won = play_game(forced_entry=entry, mode_name="Normal")
-   if won:
-      save_daily_status(True)
+   save_daily_status(won)
 
 
 def show_achievements():
@@ -790,7 +794,7 @@ def show_stats():
 def sound_settings():
    global sound_enabled
    selected = 0
-   status_msg = ""
+   status_msg = f""
    print('\033[?25l', end="")
    try:
       while True:
@@ -837,7 +841,7 @@ def sound_settings():
             elif selected == 1:
                if sound_enabled:
                   play_sound("win")
-                  status_msg = f"{Fore.CYAN}Played test beep! (Check Codespaces bell if silent)"
+                  status_msg = f"{Fore.CYAN}Played test beep! (Check terminal bell setting if silent)"
                else:
                   status_msg = f"{Fore.RED}Sound is OFF! Turn it ON first to test."
             elif selected == 2:
