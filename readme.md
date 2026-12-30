@@ -10,8 +10,10 @@ It is a feature rich hangman game.I got an idea that why not just add good polis
     - **Normal:** 6 Hearts | 3 Extra Clues | 1.0x XP
     - **Medium:** 5 Hearts | 2 Extra Clues | 2.0x XP
     - **Hard:** 4 Hearts | 1 Extra Clues | 2.5x XP
-    - **Haedcore:** 3 Hearts | 0 Extra Clues | 3.0x XP
+    - **Hardcore:** 3 Hearts | 0 Extra Clues | 3.0x XP
 
+- **Additional Timed Mode**
+    - It has a tracker of 15 seconds time limit to guesses something orelse the time runs out and you lose(best for those thrilling moments)
 - **Flexible Guessing and Helpers**
     - Guess a single letter or the entire word at once
     - Type `clue` to unlock an extra hint (costs 1 ♥)
@@ -35,6 +37,7 @@ It is a feature rich hangman game.I got an idea that why not just add good polis
 
 2. Install the dependency:
     pip install colorama
+    (or else the 24-bit gradient and colours all give errors while playing)
 
 3. Enable bell sound:
     open Settings(Ctrl + ,)
@@ -93,6 +96,16 @@ The game automatically creates and updates these local json files as you play:
 
 To reset all saved game data, delete those there JSON files and relaunch `main.py`-
 they will ve recreated automatically as needed
+
+## UNAVAILABILITY OF FREE RESOURCES TO PROVIDE DEMO URL
+Actually I decided that I will give a demo url for this but every where I tried gave me errors with colorama so I intend that the person who uses this to install colorama module and use it to unlock its full potential as colorama plays a great role in improving the ui and appearance of the game
+
+## LIBRARIES USED
+The libraries that I have imported for this game are `time`, `random`, `sys`, `colorama`, `json`, `datetime`
+Aditionally I have also used `msvcrt`,`termios`,`tty`
+
+## Sample word pack
+Use the `sample_word_pack.json` as a reference to create custom word packs to avoid errors
 
 ## AI DECLARATION
 I have used AI to create word-list and even to create the borders for the title menus as the symbols were difficult to type and also as theu are static files but Even the AI did ,istakes and I resolved them.Find any bugs in the code and I am happy to fix them

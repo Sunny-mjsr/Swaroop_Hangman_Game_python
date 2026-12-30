@@ -143,18 +143,25 @@ ACHIEVEMENTS = [
    },
 ]
 
-
+def gallows(head=" ",body=" " ,left=" ", right=" ",leg1=" ", leg2=" "):
+   return(
+      " +---+   ",
+      " |   |   ",
+      f" {head}   |   ",
+      f"{left}{body}{right}  |   ",
+      f"{leg1} {leg2}  |   ",
+      "=======  ",
+   )
 
 hangman_art = {
-   0: ('   ', '   ', '   '),
-   1: (' O ', '   ', '   '),
-   2: (' O ', ' | ', '   '),
-   3: (' O ', '/| ', '   '),
-   4: (' O ', '/|\\', '   '),
-   5: (' O ', '/|\\', '/  '),
-   6: (' O ', '/|\\', '/ \\'),
+   0: gallows(),
+   1: gallows("O"),
+   2: gallows("O", "|"),
+   3: gallows("O", "|", "/"),
+   4: gallows("O", "|", "/", "\\"),
+   5: gallows("O", "|", "/", "\\", "/"),
+   6: gallows("O", "|", "/", "\\", "/", "\\"),
 }
-
       
 
 def display_man(wrong_guesses, max_lives):
@@ -451,9 +458,74 @@ def upload_word_pack():
    print(f"{Fore.CYAN}└──────────────────────────────────────────┘")
    play_sound("correct" if added_entries else "wrong")
    input("\nPress Enter to return to menu...")
-   
-def play_game(forced_entry=None, mode_name=None):
+
+play_again = False
+round_deadline = None
+
+def finish_game(won, answer, wrong, max_lives, mode, is_daily):
+   global play_again
+   wrong = wrong if won else max_lives
    clear_screen()
+   display_hearts(max_lives - wrong, max_lives)
+   display_man(wrong, max_lives)
+   display_answer(answer)
+   print(f"\n{Fore.GREEN} You WON !" if won else f"\n{Fore.RED} You LOST !")
+   play_sound("win" if won else "lose")
+
+   xp = calculate_xp(won, wrong, max_lives, mode, is_daily)
+   if won and round_deadline:
+      xp += max(0, int(round_deadline - time.monotonic()))
+
+   old_level = get_level_info(load_stats()["xp"])[0]
+   unlocked = record_game(won, xp, wrong, mode, is_daily)
+   new_level = get_level_info(load_stats()["xp"])[0]
+
+   if is_daily:
+      save_daily_status(won)
+
+   print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP")
+   if new_level > old_level:
+      print(f"{Fore.LIGHTCYAN_EX}Level up! You are now level {new_level}")
+   for ach in unlocked:
+      print(f"{Fore.MAGENTA} {ach['name']}: {ach['desc']}")
+
+   if is_daily:
+      input("\nPress Enter to return to the menu...")
+      play_again = False
+   else:
+      choice = input("\nPlay again? (y/n) ")
+      play_again = choice.strip().lower() == "y"
+   return won
+
+def timed_input(prompt):
+   if not round_deadline or os.name != 'nt':
+      return input(prompt)
+   print(prompt)
+   typed = ""
+   while True:
+      left = round_deadline - time.monotonic()
+      if left <= 0:
+         return None
+      print(f"\r\033[K[{int(left) + 1}s] {typed}", end = "", flush = True)
+      while msvcrt.kbhit():
+         ch = msvcrt.getwch()
+         if ch == '\r':
+            print()
+            return typed
+         elif ch == '\b':
+            typed = typed[:-1]
+         elif ch in ('\x00', '\xe0'):
+            msvcrt.getwch()
+         elif ch == '\x03':
+            raise KeyboardInterrupt
+         else:
+            typed += ch
+      time.sleep(0.05)
+   
+def play_game(forced_entry=None, mode_name=None, time_limit = None):
+   clear_screen()
+   global round_deadline
+   round_deadline = time.monotonic() + time_limit if time_limit else None
    active_mode = mode_name if mode_name is not None else current_mode
    mode_config = MODES[active_mode]
    max_lives = mode_config["lives"]
@@ -525,7 +597,17 @@ def play_game(forced_entry=None, mode_name=None):
       prompt_text += ": "
 
 
-      guess = " ".join(input(prompt_text).strip().lower().split())
+      raw = timed_input(prompt_text)
+      if raw is None:
+         return finish_game(False, answer, wrong_guesses, max_lives, active_mode, forced_entry is not None)
+      guess = " ".join(raw.strip().lower().split())
+
+      if round_deadline and time.monotonic() > round_deadline:
+         message = "Time is up!"
+         return finish_game(False, answer, wrong_guesses, max_lives, active_mode, forced_entry is not None) #I have wrote this on a papper to remember the seuence sooooooooo biggggggg
+
+      if guess == "quit":
+         return finish_game(False, answer, wrong_guesses, max_lives, active_mode, forced_entry is not None)
 
       if not guess:
          message = f"{Fore.YELLOW}Please enter  a letter, a full word, or a command."
@@ -546,6 +628,7 @@ def play_game(forced_entry=None, mode_name=None):
             message = f"{Fore.RED}You have no extra clues left in {active_mode} mode!"
          continue
 
+
       if guess == "reveal":
          unrevealed_indices = [i for i,ch in enumerate(hint) if ch == "_"]
          if not unrevealed_indices:
@@ -565,20 +648,7 @@ def play_game(forced_entry=None, mode_name=None):
 
             #check if the revealed letter won the game
             if "_" not in hint:
-               clear_screen()
-               display_hearts(max_lives - wrong_guesses, max_lives)
-               display_man(wrong_guesses, max_lives)
-               display_answer(answer)
-               print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
-               play_sound("win")
-               is_daily = forced_entry is not None
-               xp = calculate_xp(True, wrong_guesses, max_lives, active_mode, is_daily=(forced_entry is not None))
-               unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=active_mode, is_daily=is_daily)
-               print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
-               for ach in unlocked:
-                  print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
-               input("\nPress Enter to return to menu...")
-               return True
+               return finish_game(True, answer, wrong_guesses, max_lives, active_mode, forced_entry is not None)
 
             message = (
                f"{Fore.LIGHTGREEN_EX}Revealed '{target_letter.upper()}' "
@@ -593,20 +663,7 @@ def play_game(forced_entry=None, mode_name=None):
             continue
 
          if guess == answer:
-            clear_screen()
-            display_hearts(max_lives - wrong_guesses, max_lives)
-            display_man(wrong_guesses, max_lives)
-            display_answer(answer)
-            print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
-            play_sound("win")
-            is_daily = forced_entry is not None
-            xp = calculate_xp(True, wrong_guesses, max_lives, active_mode, is_daily=(forced_entry is not None))
-            unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=active_mode, is_daily=is_daily)
-            print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
-            for ach in unlocked:
-               print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
-            input("\nPress Enter to return to menu...")
-            return True
+            return finish_game(True, answer, wrong_guesses, max_lives, active_mode, forced_entry is not None)
          else:
             if guess in wrong_word_guesses:
                message= f"{Fore.YELLOW}You already tried '{guess.upper()}' and it wasn't the word."
@@ -615,20 +672,7 @@ def play_game(forced_entry=None, mode_name=None):
             wrong_guesses += 1
             play_sound("wrong")
             if wrong_guesses >= max_lives:
-               clear_screen()
-               display_hearts(0, max_lives)
-               display_man(max_lives, max_lives)
-               display_answer(answer)
-               print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
-               play_sound("lose")
-               is_daily = forced_entry is not None
-               xp = calculate_xp(False, max_lives, max_lives, active_mode, is_daily=is_daily)
-               unlocked = record_game(False, xp, wrong_guesses=max_lives, mode_name=active_mode, is_daily=is_daily)
-               print(f"{Fore.LIGHTBLACK_EX}+{xp} XP (participation){Style.RESET_ALL}")
-               for ach in unlocked:
-                  print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
-               input("\nPress Enter to return to menu...")
-               return False
+               return finish_game(False, answer, wrong_guesses, max_lives, active_mode, forced_entry is not None)
 
             message = f"{Fore.RED}'{guess.upper()}' is not the word! (-1 ♥)"
             continue
@@ -654,36 +698,21 @@ def play_game(forced_entry=None, mode_name=None):
          wrong_guesses += 1
 
       if "_" not in hint:
-         clear_screen()
-         display_hearts(max_lives - wrong_guesses, max_lives)
-         display_man(wrong_guesses, max_lives)
-         display_answer(answer)
-         print(f"\n{Fore.GREEN}{Style.BRIGHT}🎉 YOU WON! 🎉")
-         play_sound("win")
-         is_daily = forced_entry is not None
-         xp = calculate_xp(True, wrong_guesses, max_lives, active_mode, is_daily=(forced_entry is not None))
-         unlocked = record_game(True, xp, wrong_guesses=wrong_guesses, mode_name=active_mode, is_daily=is_daily)
-         print(f"{Fore.LIGHTYELLOW_EX}+{xp} XP earned!{Style.RESET_ALL}")
-         for ach in unlocked:
-            print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
-         input("\nPress Enter to return to menu...")
-         return True
+         return finish_game(True, answer, wrong_guesses, max_lives, active_mode, forced_entry is not None)
 
       elif wrong_guesses >= max_lives:
-         clear_screen()
-         display_hearts(0, max_lives)
-         display_man(max_lives, max_lives)
-         display_answer(answer)
-         print(f"\n{Fore.RED}{Style.BRIGHT}💀 YOU LOST! 💀")
-         play_sound("lose")
-         is_daily = forced_entry is not None
-         xp = calculate_xp(False, max_lives, max_lives, active_mode, is_daily=is_daily)
-         unlocked = record_game(False, xp, wrong_guesses=max_lives, mode_name=active_mode, is_daily=is_daily)
-         print(f"{Fore.LIGHTBLACK_EX}+{xp} XP (participation){Style.RESET_ALL}")
-         for ach in unlocked:
-            print(f"{Fore.MAGENTA}{Style.BRIGHT}🏆 Achievement Unlocked: {ach['name']} — {ach['desc']}{Style.RESET_ALL}")
-         input("\nPress Enter to return to menu...")
-         return False
+         return finish_game(False, answer, wrong_guesses, max_lives, active_mode, forced_entry is not None)
+
+def play_loop(time_limit = None):
+   global play_again
+   while True:
+      play_again = False
+      play_game(time_limit = time_limit)
+      if not play_again:
+         break
+
+def timed_game():
+   play_loop(15)
 
 
 def get_daily_entry():
@@ -768,6 +797,10 @@ def show_achievements():
    print(Fore.CYAN + "╚" + "═" * width + "╝")
    input("\nPress Enter to return to menu...")
 
+def xp_bar(current, needed, size=20):
+   filled = current * size // needed
+   return "▉" * filled + "░" * (size - filled)
+
 def show_stats():
    clear_screen()
    stats = load_stats()
@@ -788,7 +821,7 @@ def show_stats():
    print(f"{Fore.CYAN}║  {Fore.WHITE}Level          : {Fore.LIGHTCYAN_EX}{f'{level} ({xp_in_lvl}/{xp_needed})':<23}{Fore.CYAN}║")
    print(Fore.CYAN + "╚══════════════════════════════════════════╝")
 
-
+   print(f"\nLevel {level} {xp_bar(xp_in_lvl, xp_needed)} {xp_in_lvl}/{xp_needed} XP")
    input("\nPress Enter to return to menu...")
 
 def sound_settings():
@@ -860,7 +893,8 @@ def show_title():
    try:
       while True:
          options = [
-            ('Play Game', Fore.GREEN, play_game),
+            ('Play Game', Fore.GREEN, play_loop),
+            ('Timed Mode', Fore.YELLOW, timed_game),
             ('Daily Challenge', Fore.LIGHTYELLOW_EX, daily_challenge),
             ('Mode', Fore.LIGHTCYAN_EX, select_mode),
             ('Achievements', Fore.MAGENTA, show_achievements),
